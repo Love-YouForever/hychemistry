@@ -40,6 +40,8 @@ from chem_tools import balance_equation, get_safety_info
 from lab_agent import list_experiments, stream_lab_agent
 from Periodic_Table.app import app
 from vision_service import analyze_image
+import content_service
+import progress_service
 
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
@@ -315,6 +317,74 @@ def synthesize_speech():
             "X-Speech-Model": meta["model"],
         },
     )
+
+
+# ---------- 账号 / 学习进度 / 成就 / 排行榜 / 结构化内容（学习闭环） ----------
+def _token():
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Bearer "):
+        return auth[7:].strip()
+    return request.headers.get("X-Auth-Token", "").strip()
+
+
+@app.post("/api/auth/register")
+def auth_register():
+    p = request.get_json(silent=True) or {}
+    return jsonify(progress_service.register(p.get("username"), p.get("password")))
+
+
+@app.post("/api/auth/login")
+def auth_login():
+    p = request.get_json(silent=True) or {}
+    return jsonify(progress_service.login(p.get("username"), p.get("password")))
+
+
+@app.post("/api/auth/guest")
+def auth_guest():
+    return jsonify(progress_service.guest())
+
+
+@app.post("/api/auth/logout")
+def auth_logout():
+    return jsonify(progress_service.logout(_token()))
+
+
+@app.get("/api/auth/me")
+def auth_me():
+    return jsonify(progress_service.me(_token()))
+
+
+@app.post("/api/auth/avatar")
+def auth_avatar():
+    data = request.get_json(silent=True) or {}
+    return jsonify(progress_service.set_avatar(_token(), data.get("avatar", "")))
+
+
+@app.get("/api/progress/summary")
+def progress_summary():
+    return jsonify(progress_service.summary(_token()))
+
+
+@app.post("/api/progress/record")
+def progress_record():
+    p = request.get_json(silent=True) or {}
+    return jsonify(progress_service.record_event(
+        _token(), p.get("kind"), p.get("ref", ""), p.get("score"), p.get("meta", "")))
+
+
+@app.get("/api/progress/leaderboard")
+def progress_leaderboard():
+    return jsonify(progress_service.leaderboard())
+
+
+@app.get("/api/content/roadmap")
+def content_roadmap():
+    return jsonify(content_service.roadmap())
+
+
+@app.get("/api/content/element/<symbol>")
+def content_element(symbol):
+    return jsonify(content_service.element(symbol))
 
 
 #服务启动配置

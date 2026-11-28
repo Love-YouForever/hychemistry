@@ -1,0 +1,131 @@
+/* 学习闭环页面（学习闯关 / 个人中心）共用样式 —— 与主站一致的暗色玻璃拟态 */
+:root {
+    --lw-accent: #2ee6ff;
+    --lw-accent-2: #7dd3fc;
+    --lw-gold: #f7c96b;
+    --lw-bg: rgba(10, 18, 30, 0.72);
+    --lw-border: rgba(46, 230, 255, 0.18);
+    --lw-text: #e6f4ff;
+    --lw-dim: #8fb3c9;
+}
+
+* { box-sizing: border-box; }
+
+/* 兜底底色：fixed 渐变在部分移动端浏览器或长页截图中不覆盖整页，避免露出白底 */
+html { background-color: #070d16; }
+
+body.lw-body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--lw-text);
+    background: radial-gradient(1200px 600px at 20% -10%, #16324a 0%, #0a1220 55%, #070d16 100%);
+    background-attachment: fixed;
+}
+
+.lw-wrap { max-width: 1080px; margin: 0 auto; padding: 22px 18px 60px; }
+
+.lw-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+.lw-title { font-size: 24px; font-weight: 700; letter-spacing: 1px; margin: 0; }
+.lw-title small { display: block; font-size: 12px; font-weight: 400; color: var(--lw-dim); margin-top: 4px; letter-spacing: 0; }
+.lw-back { color: var(--lw-accent-2); text-decoration: none; font-size: 13px; border: 1px solid var(--lw-border); padding: 7px 14px; border-radius: 999px; background: rgba(46,230,255,0.08); }
+.lw-back:hover { background: rgba(46,230,255,0.2); color: #fff; }
+
+.lw-card { background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: 16px; padding: 18px; margin-bottom: 16px; backdrop-filter: blur(12px); }
+.lw-card h3 { margin: 0 0 12px; font-size: 16px; color: var(--lw-accent-2); }
+
+.lw-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.lw-grid { display: grid; gap: 12px; }
+.lw-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.lw-grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.lw-grid.cols-5 { grid-template-columns: repeat(5, 1fr); }
+.lw-grid.cols-6 { grid-template-columns: repeat(6, 1fr); }
+
+.lw-btn { cursor: pointer; border: 1px solid var(--lw-border); background: rgba(46,230,255,0.12); color: var(--lw-text); padding: 9px 16px; border-radius: 10px; font-size: 13px; transition: background .18s, transform .1s; }
+.lw-btn:hover { background: rgba(46,230,255,0.26); }
+.lw-btn:active { transform: scale(0.97); }
+.lw-btn.primary { background: linear-gradient(135deg, #2ee6ff, #2f80ed); color: #04121c; font-weight: 600; border: none; }
+.lw-btn.gold { background: linear-gradient(135deg, #f7c96b, #f0932b); color: #2a1c04; border: none; font-weight: 600; }
+.lw-btn.ghost { background: transparent; }
+.lw-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.lw-input { background: rgba(255,255,255,0.06); border: 1px solid var(--lw-border); color: var(--lw-text); padding: 10px 12px; border-radius: 10px; font-size: 14px; width: 100%; }
+.lw-input:focus { outline: none; border-color: var(--lw-accent); }
+.lw-field { margin-bottom: 12px; }
+.lw-field label { display: block; font-size: 12px; color: var(--lw-dim); margin-bottom: 6px; }
+
+.lw-muted { color: var(--lw-dim); font-size: 12px; }
+.lw-error { color: #ff9c9c; font-size: 13px; min-height: 18px; }
+.lw-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; background: rgba(46,230,255,0.14); color: var(--lw-accent-2); border: 1px solid var(--lw-border); }
+.lw-pill.gold { background: rgba(247,201,107,0.16); color: var(--lw-gold); border-color: rgba(247,201,107,0.3); }
+
+.lw-stat { text-align: center; padding: 14px 8px; }
+.lw-stat .num { font-size: 26px; font-weight: 700; color: var(--lw-accent); }
+.lw-stat .lbl { font-size: 12px; color: var(--lw-dim); margin-top: 4px; }
+
+/* 徽章墙 */
+.lw-badge { text-align: center; padding: 12px 6px; border-radius: 12px; border: 1px solid var(--lw-border); background: rgba(255,255,255,0.03); filter: grayscale(1); opacity: .5; transition: all .2s; }
+.lw-badge.on { filter: none; opacity: 1; border-color: rgba(247,201,107,0.45); background: rgba(247,201,107,0.1); }
+.lw-badge .ico { font-size: 26px; }
+.lw-badge .nm { font-size: 12px; margin-top: 6px; font-weight: 600; }
+.lw-badge .ds { font-size: 10px; color: var(--lw-dim); margin-top: 3px; }
+.lw-badge .bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,0.12); margin-top: 8px; overflow: hidden; }
+.lw-badge .bar i { display: block; height: 100%; background: var(--lw-gold); }
+
+/* 学习路线图 */
+.lw-chapter { margin-bottom: 20px; }
+.lw-chapter-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lw-chapter-head .t { font-size: 15px; font-weight: 600; }
+.lw-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 10px; }
+.lw-level { position: relative; border: 1px solid var(--lw-border); border-radius: 12px; padding: 10px 6px; text-align: center; cursor: pointer; background: rgba(255,255,255,0.03); transition: transform .12s, border-color .2s; }
+.lw-level:hover { transform: translateY(-2px); border-color: var(--lw-accent); }
+.lw-level .sym { font-size: 20px; font-weight: 700; }
+.lw-level .zh { font-size: 12px; margin-top: 3px; }
+.lw-level .no { font-size: 10px; color: var(--lw-dim); }
+.lw-level.done { border-color: rgba(122, 229, 130, 0.5); background: rgba(122,229,130,0.1); }
+.lw-level.locked { opacity: .38; cursor: not-allowed; filter: grayscale(.6); }
+.lw-level.locked:hover { transform: none; border-color: var(--lw-border); }
+.lw-level .mark { position: absolute; top: 4px; right: 6px; font-size: 12px; }
+
+/* 元素详情 / 自测 */
+.lw-detail-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.lw-symbol-badge { width: 76px; height: 76px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 28px; color: #06121c; flex: none; }
+.lw-symbol-badge small { font-size: 11px; font-weight: 500; }
+.lw-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; margin-top: 12px; }
+.lw-kv div { font-size: 13px; }
+.lw-kv span { color: var(--lw-dim); margin-right: 6px; }
+.lw-article { white-space: pre-wrap; line-height: 1.85; font-size: 14px; color: #d4e7f5; max-height: 340px; overflow: auto; padding-right: 6px; }
+
+.lw-quiz-q { margin-bottom: 16px; }
+.lw-quiz-q .qt { font-size: 14px; margin-bottom: 8px; }
+.lw-opt { display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--lw-border); background: rgba(255,255,255,0.04); color: var(--lw-text); cursor: pointer; font-size: 14px; }
+.lw-opt:hover { border-color: var(--lw-accent); }
+.lw-opt.sel { border-color: var(--lw-accent); background: rgba(46,230,255,0.16); }
+.lw-opt.right { border-color: #7ae582; background: rgba(122,229,130,0.18); }
+.lw-opt.wrong { border-color: #ff9c9c; background: rgba(255,156,156,0.14); }
+.lw-explain { font-size: 12px; color: var(--lw-dim); margin: 4px 0 0; }
+
+/* 排行榜 / 列表 */
+.lw-list { list-style: none; margin: 0; padding: 0; }
+.lw-list li { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px; }
+.lw-list li:last-child { border-bottom: none; }
+.lw-rank { width: 26px; height: 26px; border-radius: 50%; background: rgba(46,230,255,0.16); display: flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+.lw-rank.top { background: linear-gradient(135deg,#f7c96b,#f0932b); color: #2a1c04; font-weight: 700; }
+
+.lw-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.lw-tab { cursor: pointer; padding: 7px 14px; border-radius: 999px; font-size: 13px; border: 1px solid var(--lw-border); background: transparent; color: var(--lw-dim); }
+.lw-tab.on { background: rgba(46,230,255,0.16); color: var(--lw-text); border-color: var(--lw-accent); }
+
+.lw-empty { text-align: center; color: var(--lw-dim); padding: 24px 0; font-size: 13px; }
+.lw-center { text-align: center; }
+.lw-loading { text-align: center; color: var(--lw-dim); padding: 40px 0; }
+
+/* 移动端适配 */
+@media (max-width: 720px) {
+    .lw-grid.cols-4, .lw-grid.cols-5, .lw-grid.cols-6 { grid-template-columns: repeat(2, 1fr); }
+    .lw-grid.cols-2 { grid-template-columns: 1fr; }
+    .lw-title { font-size: 20px; }
+    .lw-wrap { padding: 16px 12px 50px; }
+    .lw-levels { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+    .lw-article { max-height: 260px; }
+}

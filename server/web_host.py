@@ -26,6 +26,15 @@ app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0 #转发请求时是否验证后端 S
 def index():
     return send_from_directory(ROOT_DIR, "主页.html")
 
+def _forward_headers():
+    headers = {"Content-Type": request.headers.get("Content-Type", "application/json")}
+    for name in ("Authorization", "X-Auth-Token"):
+        value = request.headers.get(name)
+        if value:
+            headers[name] = value
+    return headers
+
+
 #反向代理函数 项目核心 调用所有API路由
 def proxy_backend(path, timeout=30):
     upstream_url = f"{BACKEND_ORIGIN}{path}" #构造上游 URL：将环境变量中的 BACKEND_ORIGIN 与传入的 path 拼接
@@ -33,7 +42,7 @@ def proxy_backend(path, timeout=30):
         upstream = requests.request( #使用 requests.request 方法将原始请求的方法（GET、POST 等）、数据体、查询参数几乎原样发送到后端
             method=request.method,
             url=upstream_url,
-            headers={"Content-Type": request.headers.get("Content-Type", "application/json")},
+            headers=_forward_headers(),
             data=request.get_data() if request.method != "GET" else None, #data 仅在非 GET 请求时携带原始请求体
             params=request.args if request.method == "GET" else None, #params 仅在 GET 请求时携带查询字符串
             timeout=timeout, #超时时间，视觉识别等慢接口可单独放宽
@@ -144,6 +153,67 @@ def proxy_stream(upstream_path):
 def proxy_speech_synthesize():
     return proxy_backend("/speech/synthesize")
 
+
+
+# ---------- 账号 / 学习进度 / 成就 / 内容 代理（学习闭环） ----------
+@app.post("/api/auth/register")
+def proxy_auth_register():
+    return proxy_backend("/api/auth/register")
+
+
+@app.post("/api/auth/login")
+def proxy_auth_login():
+    return proxy_backend("/api/auth/login")
+
+
+@app.post("/api/auth/guest")
+def proxy_auth_guest():
+    return proxy_backend("/api/auth/guest")
+
+
+@app.post("/api/auth/logout")
+def proxy_auth_logout():
+    return proxy_backend("/api/auth/logout")
+
+
+@app.get("/api/auth/me")
+def proxy_auth_me():
+    return proxy_backend("/api/auth/me")
+
+
+@app.post("/api/auth/avatar")
+def proxy_auth_avatar():
+    return proxy_backend("/api/auth/avatar")
+
+
+@app.get("/api/progress/summary")
+def proxy_progress_summary():
+    return proxy_backend("/api/progress/summary")
+
+
+@app.post("/api/progress/record")
+def proxy_progress_record():
+    return proxy_backend("/api/progress/record")
+
+
+@app.get("/api/progress/leaderboard")
+def proxy_progress_leaderboard():
+    return proxy_backend("/api/progress/leaderboard")
+
+
+@app.get("/api/content/roadmap")
+def proxy_content_roadmap():
+    return proxy_backend("/api/content/roadmap")
+
+
+@app.get("/api/content/element/<symbol>")
+def proxy_content_element(symbol):
+    return proxy_backend(f"/api/content/element/{symbol}")
+
+
+@app.get("/api/elements")
+def proxy_elements():
+    return proxy_backend("/api/elements")
 
 
 #静态文件兜底路由（Catch-All） 处理除上述已定义路由之外的所有 GET 请求

@@ -262,6 +262,7 @@
             }
             gameOver = true;
             loseModal.classList.add('show');
+            if (window.ProgressTrack) ProgressTrack.record('game', 'element2048', 5, '完成一局元素2048');
         }
 
         // 检查胜利
@@ -272,6 +273,7 @@
                     if (grid[i][j] === 12) {
                         hasWon = true;
                         winModal.classList.add('show');
+                        if (window.ProgressTrack) ProgressTrack.record('game', 'element2048', 10, '合成镁元素');
                         return;
                     }
                 }

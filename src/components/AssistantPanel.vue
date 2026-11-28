@@ -3,7 +3,7 @@
     <div class="pet-container" id="pet-container">
         <div class="pet-hint" id="pet-hint">戳一戳我进行对话 👉</div>
         <div class="pet-bubble" id="pet-bubble"></div>
-        <img id="pet-img" :src="petImgSrc" alt="小幻语" class="pet-img" draggable="false">
+        <canvas id="pet-canvas" class="pet-canvas" role="img" aria-label="小幻语"></canvas>
         <div class="pet-shadow"></div>
     </div>
     <div class="assistant-panel" :class="{ open: panelOpen }" :aria-hidden="panelOpen ? 'false' : 'true'">
@@ -61,6 +61,9 @@
                 <div v-else-if="m.type === 'image'" class="assistant-message user">
                     <img class="assistant-thumb" :src="m.src" alt="上传的图片">
                 </div>
+                <div v-else-if="m.type === 'audio'" class="assistant-message user">
+                    <audio class="assistant-audio" :src="m.src" controls preload="metadata"></audio>
+                </div>
                 <div v-else class="assistant-message" :class="[m.type, { blocked: m.blocked, streaming: m.streaming }]">
                     <template v-for="(seg, i) in parseCitationSegments(m.text, m.citations)" :key="i">
                         <span v-if="seg.type === 'text'">{{ seg.value }}</span>
@@ -89,6 +92,7 @@
             <button type="button" class="assistant-tool-btn" @click="openDoc" :disabled="sending">📄 文档问答</button>
             <button type="button" class="assistant-tool-btn" @click="openMetrics">⚡ 运行指标</button>
             <button type="button" class="assistant-tool-btn" @click="openQuiz" :disabled="sending">🎯 随堂小测</button>
+            <button type="button" class="assistant-tool-btn assistant-mode-btn" @click="cycleVoiceMode" title="切换语音识别模式：自动（在线→离线→录音）/ 在线 / 离线">🎙 语音：{{ voiceModeLabel }}</button>
             <span class="assistant-tools-tip">粘贴一段文字，我只依据它回答并标出处</span>
         </div>
         <div v-if="speaking" class="assistant-speaking">
@@ -96,7 +100,22 @@
             <span>正在朗读…</span>
             <button type="button" class="assistant-stop" @click="muteSpeech">⏸ 停止朗读</button>
         </div>
+        <div v-if="voiceTip" class="assistant-voice-tip">{{ voiceTip }}</div>
         <form class="assistant-form" @submit.prevent="submit">
+            <button
+                class="assistant-mic"
+                :class="{ listening }"
+                type="button"
+                :title="listening ? '点击结束语音输入' : '点击语音转文字 · 长按开启免提对话'"
+                :aria-label="listening ? '结束语音输入' : '语音输入'"
+                :disabled="sending"
+                @pointerdown="onMicDown"
+                @pointerup="onMicUp"
+                @pointerleave="onMicUp"
+                @pointercancel="onMicUp"
+                @contextmenu.prevent
+                @click="onMicClick"
+            >🎤</button>
             <button class="assistant-camera" type="button" title="拍照识别化学方程式或实验装置" @click="pickImage" :disabled="cameraBusy">📷</button>
             <input class="assistant-input" ref="inputRef" v-model="input" type="text" placeholder="想问点什么？比如：钠为什么和水反应这么快？" :disabled="sending">
             <button class="assistant-send" type="submit" :disabled="sending">发送</button>
@@ -266,9 +285,17 @@ const {
   selectOption,
   optionClass,
   submitQuiz,
+  listening,
+  voiceModeLabel,
+  voiceTip,
+  toggleVoice,
+  startHandsFree,
+  cycleVoiceMode,
+  onMicDown,
+  onMicUp,
+  onMicClick,
 } = useAssistant()
 
 // 静态资源使用页面相对路径，避免被 Vite 按组件文件位置解析
-const petImgSrc = './images/normal1.png?v=20261116s'
 const avatarSrc = './AIgent/oc图标.ico'
 </script>

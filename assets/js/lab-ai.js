@@ -23,6 +23,7 @@
     let bodyEl;
     let inputEl;
     let sendBtn;
+    let micBtn;
     let sceneStatusEl;
     let experimentSelect;
     let observedInput;
@@ -31,6 +32,21 @@
     let session = [];
     let currentTool = null;
     let pendingActions = [];
+
+    // 语音识别状态
+    let voiceCtrl = null;
+    let voiceCtrlContinuous = false;
+    let voiceCtrlMode = '';
+    let voiceBase = '';
+    let voiceListen = false;
+    let handsFree = false;
+    let voiceRestartTimer = null;
+    let micPressTimer = null;
+    let micPressHandled = false;
+    let voiceMode = 'auto'; // 'auto' | 'online' | 'offline'
+    let voiceBar = null;
+    let voiceModeBtn = null;
+    let voiceStatusEl = null;
 
     function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -69,6 +85,223 @@
         panel.classList.toggle('open', open);
         panel.setAttribute('aria-hidden', open ? 'false' : 'true');
         if (open) window.setTimeout(() => inputEl.focus({ preventScroll: true }), 180);
+        else stopVoiceAll();
+    }
+
+    // ---------- 语音识别：语音转文字 + 免提对话（在线→离线→录音 三级回退） ----------
+    function voiceUnsupported() {
+        pushNotice('当前浏览器不支持语音识别，建议使用 Chrome 或 Edge 并允许麦克风权限。', true);
+    }
+
+    function voiceModeLabel() {
+        return voiceMode === 'online' ? '在线' : voiceMode === 'offline' ? '离线' : '自动';
+    }
+
+    function updateVoiceModeLabel() {
+        if (voiceModeBtn) voiceModeBtn.textContent = '🎙 语音：' + voiceModeLabel();
+    }
+
+    function setVoiceStatus(text) {
+        if (!voiceStatusEl) return;
+        voiceStatusEl.textContent = text || '';
+        voiceStatusEl.style.display = text ? '' : 'none';
+    }
+
+    // 在线/离线识别均不可用时，退化为“录制语音备忘”，在对话流里展示可播放音频
+    function pushAudio(blob) {
+        if (!blob || !blob.size) return;
+        const url = URL.createObjectURL(blob);
+        const wrap = el('div', 'lab-ai-msg user');
+        const audio = document.createElement('audio');
+        audio.className = 'lab-ai-audio';
+        audio.src = url;
+        audio.controls = true;
+        audio.preload = 'metadata';
+        wrap.appendChild(audio);
+        bodyEl.appendChild(wrap);
+        scrollBottom();
+        pushNotice('已保存语音备忘：当前环境无法在线或离线识别，可点击上方播放。');
+    }
+
+    function ensureVoiceCtrl(continuous) {
+        if (voiceCtrl && voiceCtrlContinuous === continuous && voiceCtrlMode === voiceMode) return voiceCtrl;
+        if (voiceCtrl) {
+            voiceCtrl.abort();
+            voiceCtrl = null;
+        }
+        if (!window.SpeechInput || !window.SpeechInput.supported) return null;
+        voiceCtrlContinuous = continuous;
+        voiceCtrlMode = voiceMode;
+        voiceCtrl = window.SpeechInput.create({
+            lang: 'zh-CN',
+            continuous,
+            mode: voiceMode,
+            onStart() {
+                setVoiceStatus('');
+                voiceListen = true;
+                if (micBtn) micBtn.classList.add('listening');
+            },
+            onStatus(text) {
+                setVoiceStatus(text || '');
+            },
+            onInterim(text) {
+                inputEl.value = voiceBase + text;
+            },
+            onResult(text) {
+                voiceBase += text;
+                inputEl.value = voiceBase;
+            },
+            onError(message, code) {
+                setVoiceStatus('');
+                voiceListen = false;
+                if (micBtn) micBtn.classList.remove('listening');
+                if (code === 'no-speech' || code === 'aborted') {
+                    if (handsFree) scheduleVoiceRestart();
+                    return;
+                }
+                handsFree = false;
+                if (message) pushNotice(message, true);
+            },
+            onEnd(hadError) {
+                setVoiceStatus('');
+                voiceListen = false;
+                if (micBtn) micBtn.classList.remove('listening');
+                if (hadError) return;
+                const text = inputEl.value.trim();
+                if (!text) {
+                    if (handsFree) scheduleVoiceRestart();
+                    return;
+                }
+                // 免提模式：识别结束即自动发送，回答完继续听
+                if (handsFree && !busy) {
+                    inputEl.value = '';
+                    ask(text);
+                } else {
+                    inputEl.focus({ preventScroll: true });
+                }
+            },
+            onAudioRecording(blob) {
+                pushAudio(blob);
+            }
+        });
+        return voiceCtrl;
+    }
+
+    // 切换语音引擎偏好：自动 → 在线 → 离线 → 自动
+    function cycleVoiceMode() {
+        const order = ['auto', 'online', 'offline'];
+        voiceMode = order[(order.indexOf(voiceMode) + 1) % order.length];
+        updateVoiceModeLabel();
+        const wasHandsFree = handsFree;
+        const wasListening = voiceListen;
+        stopVoiceAll();
+        setVoiceStatus('语音模式：' + voiceModeLabel());
+        if (wasHandsFree) {
+            handsFree = true;
+            startVoiceListening();
+        } else if (wasListening) {
+            startVoiceListening();
+        }
+    }
+
+    function scheduleVoiceRestart() {
+        if (voiceRestartTimer) window.clearTimeout(voiceRestartTimer);
+        voiceRestartTimer = window.setTimeout(() => {
+            voiceRestartTimer = null;
+            if (handsFree && !busy) startVoiceListening();
+        }, 450);
+    }
+
+    function startVoiceListening() {
+        if (busy) return;
+        const ctrl = ensureVoiceCtrl(handsFree);
+        if (!ctrl) {
+            voiceUnsupported();
+            handsFree = false;
+            return;
+        }
+        voiceBase = inputEl.value || '';
+        voiceListen = true;
+        if (micBtn) micBtn.classList.add('listening');
+        ctrl.start();
+    }
+
+    function stopVoiceListening() {
+        if (voiceRestartTimer) {
+            window.clearTimeout(voiceRestartTimer);
+            voiceRestartTimer = null;
+        }
+        if (voiceCtrl) voiceCtrl.stop();
+        voiceListen = false;
+        if (micBtn) micBtn.classList.remove('listening');
+    }
+
+    function stopVoiceAll() {
+        if (voiceRestartTimer) {
+            window.clearTimeout(voiceRestartTimer);
+            voiceRestartTimer = null;
+        }
+        handsFree = false;
+        voiceListen = false;
+        if (micBtn) micBtn.classList.remove('listening');
+        if (voiceCtrl) voiceCtrl.abort();
+    }
+
+    function toggleVoice() {
+        if (busy) return;
+        if (!window.SpeechInput || !window.SpeechInput.supported) {
+            voiceUnsupported();
+            return;
+        }
+        if (voiceListen) {
+            handsFree = false;
+            stopVoiceListening();
+            return;
+        }
+        if (handsFree) {
+            stopVoiceAll();
+            return;
+        }
+        startVoiceListening();
+    }
+
+    function startHandsFree() {
+        if (busy) return;
+        if (!window.SpeechInput || !window.SpeechInput.supported) {
+            voiceUnsupported();
+            return;
+        }
+        if (handsFree) return;
+        handsFree = true;
+        pushNotice('🎧 免提对话已开启：说完自动发送，回答后继续聆听；点击麦克风退出。');
+        startVoiceListening();
+    }
+
+    // 长按麦克风进入免提对话，单击做一次性语音转文字
+    function onMicDown() {
+        if (voiceListen || busy) return;
+        micPressHandled = false;
+        if (micPressTimer) window.clearTimeout(micPressTimer);
+        micPressTimer = window.setTimeout(() => {
+            micPressTimer = null;
+            micPressHandled = true;
+            startHandsFree();
+        }, 550);
+    }
+
+    function onMicUp() {
+        if (micPressTimer) {
+            window.clearTimeout(micPressTimer);
+            micPressTimer = null;
+        }
+    }
+
+    function onMicClick() {
+        if (micPressHandled) {
+            micPressHandled = false;
+            return;
+        }
+        toggleVoice();
     }
 
     function renderChips() {
@@ -158,13 +391,37 @@
         config.appendChild(observeRow);
         renderChips();
 
+        // 语音模式切换 + 状态提示条（离线模型下载进度等）
+        voiceBar = el('div', 'lab-ai-voice-bar');
+        voiceModeBtn = el('button', 'lab-ai-mode-btn', '🎙 语音：自动');
+        voiceModeBtn.type = 'button';
+        voiceModeBtn.title = '切换语音识别模式：自动（在线→离线→录音）/ 在线 / 离线';
+        voiceModeBtn.addEventListener('click', cycleVoiceMode);
+        voiceStatusEl = el('div', 'lab-ai-voice-status');
+        voiceStatusEl.setAttribute('role', 'status');
+        voiceStatusEl.setAttribute('aria-live', 'polite');
+        voiceStatusEl.style.display = 'none';
+        voiceBar.appendChild(voiceModeBtn);
+        voiceBar.appendChild(voiceStatusEl);
+
         const form = el('form', 'lab-ai-form');
+        micBtn = el('button', 'lab-ai-mic', '🎤');
+        micBtn.type = 'button';
+        micBtn.title = '点击语音转文字 · 长按开启免提对话';
+        micBtn.setAttribute('aria-label', '语音输入');
+        micBtn.addEventListener('pointerdown', onMicDown);
+        micBtn.addEventListener('pointerup', onMicUp);
+        micBtn.addEventListener('pointerleave', onMicUp);
+        micBtn.addEventListener('pointercancel', onMicUp);
+        micBtn.addEventListener('contextmenu', event => event.preventDefault());
+        micBtn.addEventListener('click', onMicClick);
         inputEl = el('input', 'lab-ai-input');
         inputEl.type = 'text';
         inputEl.placeholder = '例如：准备铜盐与铁反应的物品';
         inputEl.autocomplete = 'off';
         sendBtn = el('button', 'lab-ai-send', '发送');
         sendBtn.type = 'submit';
+        form.appendChild(micBtn);
         form.appendChild(inputEl);
         form.appendChild(sendBtn);
         form.addEventListener('submit', event => {
@@ -180,6 +437,7 @@
         panel.appendChild(bodyEl);
         panel.appendChild(sceneStatusEl);
         panel.appendChild(quickEl);
+        panel.appendChild(voiceBar);
         panel.appendChild(form);
         panel.appendChild(el('div', 'lab-ai-foot', '安全边界：不会自动混合、倾倒、加热、点燃，也不会伪造反应条件或现象。'));
         root.appendChild(launcher);
@@ -407,6 +665,7 @@
         } finally {
             busy = false;
             sendBtn.disabled = false;
+            if (handsFree) scheduleVoiceRestart();
         }
     }
 
@@ -490,6 +749,11 @@
             if (!blocked && !answerText) pushNotice('本轮没有生成文字回答，可换一种问法重试。');
             if (answerText) {
                 session = session.concat([{ role: 'assistant', content: answerText }]).slice(-8);
+                if (!blocked && window.ProgressTrack) {
+                    const expName = (experimentSelect && experimentSelect.selectedOptions && experimentSelect.selectedOptions[0])
+                        ? experimentSelect.selectedOptions[0].textContent : '虚拟实验';
+                    ProgressTrack.record('experiment', expName, 8);
+                }
             }
         } catch (error) {
             pending.remove();
@@ -497,6 +761,7 @@
         } finally {
             busy = false;
             sendBtn.disabled = false;
+            if (handsFree) scheduleVoiceRestart();
         }
     }
 

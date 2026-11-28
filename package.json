@@ -15,6 +15,9 @@
     "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
+    "live2dcubismcore": "^1.0.2",
+    "pixi-live2d-display": "^0.4.0",
+    "pixi.js": "^6.5.10",
     "vue": "^3.5.13"
   },
   "devDependencies": {

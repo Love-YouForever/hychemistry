@@ -1,15 +1,21 @@
 import { createApp } from 'vue'
-import SiteNav from './components/SiteNav.vue'
-import AssistantPanel from './components/AssistantPanel.vue'
-import { initPet } from './pet'
 
-const navRoot = document.querySelector('#nav-app')
-if (navRoot) {
-  createApp(SiteNav).mount(navRoot)
+// 统一按 DOM 挂载点「按需懒加载」各功能组件：
+// 每个页面只下载自己需要的 chunk，显著减小首屏体积（性能优化）。
+function mount(selector: string, loader: () => Promise<any>, after?: () => void): void {
+  const el = document.querySelector(selector)
+  if (!el) return
+  loader()
+    .then((m) => {
+      createApp(m.default).mount(el)
+      if (after) after()
+    })
+    .catch((err) => console.error('[mount]', selector, err))
 }
 
-const assistantRoot = document.querySelector('#assistant-app')
-if (assistantRoot) {
-  createApp(AssistantPanel).mount(assistantRoot)
-  initPet()
-}
+mount('#nav-app', () => import('./components/SiteNav.vue'))
+mount('#assistant-app', () => import('./components/AssistantPanel.vue'), () => {
+  import('./pet').then((m) => m.initPet()).catch((e) => console.error('[pet]', e))
+})
+mount('#learn-app', () => import('./components/LearnPath.vue'))
+mount('#profile-app', () => import('./components/ProfileCenter.vue'))

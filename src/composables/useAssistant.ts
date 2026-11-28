@@ -1,5 +1,6 @@
-import { ref, reactive, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import type { AssistantMessage, Evidence, Metrics, Quiz, AssistantOptions } from '../types'
+import { track } from '../lib/progress'
 
 const BACKEND_BASE = window.location.origin
 const IS_FILE = window.location.protocol === 'file:'
@@ -34,6 +35,21 @@ export function useAssistant() {
         const quizSelected = ref<number[]>([]);
         const quizSubmitted = ref(false);
         const quizScore = ref(0);
+        const voiceSupported = ref(!!(window as any).SpeechInput?.supported);
+        const listening = ref(false);
+        const voiceHandsFree = ref(false);
+        const voiceMode = ref<'auto' | 'online' | 'offline'>('auto');
+        const voiceStatus = ref('');
+        const voiceModeLabel = computed(() => {
+            return voiceMode.value === 'online' ? '在线' : voiceMode.value === 'offline' ? '离线' : '自动';
+        });
+        const voiceTip = computed(() => {
+            if (voiceStatus.value) return voiceStatus.value;
+            if (listening.value) {
+                return voiceHandsFree.value ? '🎧 正在聆听…说完自动发送' : '🎤 正在聆听…再次点击麦克风结束';
+            }
+            return voiceHandsFree.value ? '🎧 免提对话中…点击麦克风退出' : '';
+        });
 
         let chatHistory = [];
         let currentSpeechAudio = null;
@@ -469,6 +485,218 @@ export function useAssistant() {
             }
         }
 
+        // ---------- 语音识别：语音转文字 + 免提对话 ----------
+        let voiceCtrl = null;
+        let voiceCtrlContinuous = false;
+        let voiceCtrlMode = '';
+        let voiceBase = '';
+        let voiceRestartTimer = null;
+        let micPressTimer = null;
+        let micPressHandled = false;
+
+        function notifyVoiceUnsupported() {
+            pushMessage({
+                type: 'notice',
+                tone: 'warn',
+                title: '语音输入不可用',
+                text: '当前浏览器不支持语音识别，建议使用 Chrome 或 Edge，并允许麦克风权限。'
+            });
+        }
+
+        // 在线/离线识别都不可用时，退化为“录制语音备忘”，在对话里展示可播放音频
+        function handleVoiceAudio(blob) {
+            if (!blob || !blob.size) return;
+            const url = URL.createObjectURL(blob);
+            pushMessage({ type: 'audio', src: url });
+            pushMessage({
+                type: 'notice',
+                tone: 'hint',
+                title: '已保存语音备忘',
+                text: '当前环境无法在线或离线识别，已为你录制一段语音，可点击上方播放。'
+            });
+        }
+
+        function ensureVoiceCtrl(continuous) {
+            if (voiceCtrl && voiceCtrlContinuous === continuous && voiceCtrlMode === voiceMode.value) return voiceCtrl;
+            if (voiceCtrl) {
+                voiceCtrl.abort();
+                voiceCtrl = null;
+            }
+            const SpeechInput = (window as any).SpeechInput;
+            if (!SpeechInput || !SpeechInput.supported) return null;
+            voiceCtrlContinuous = continuous;
+            voiceCtrlMode = voiceMode.value;
+            voiceCtrl = SpeechInput.create({
+                lang: 'zh-CN',
+                continuous,
+                mode: voiceMode.value,
+                onStart() {
+                    voiceStatus.value = '';
+                    listening.value = true;
+                },
+                onStatus(text) {
+                    voiceStatus.value = text || '';
+                },
+                onInterim(text) {
+                    input.value = voiceBase + text;
+                },
+                onResult(text) {
+                    voiceBase += text;
+                    input.value = voiceBase;
+                },
+                onError(message, code) {
+                    voiceStatus.value = '';
+                    listening.value = false;
+                    // 静音/主动打断不算故障，免提模式下继续听
+                    if (code === 'no-speech' || code === 'aborted') {
+                        if (voiceHandsFree.value) scheduleVoiceRestart();
+                        return;
+                    }
+                    voiceHandsFree.value = false;
+                    pushMessage({ type: 'notice', tone: 'warn', title: '语音输入中断', text: message });
+                },
+                onEnd(hadError) {
+                    voiceStatus.value = '';
+                    listening.value = false;
+                    if (hadError) return;
+                    const text = (input.value || '').trim();
+                    if (!text) {
+                        if (voiceHandsFree.value) scheduleVoiceRestart();
+                        return;
+                    }
+                    // 免提模式：识别结束即自动发送，回答完继续听
+                    if (voiceHandsFree.value && !sending.value) {
+                        sendMessage(text);
+                    } else {
+                        focusInput();
+                    }
+                },
+                onAudioRecording(blob) {
+                    handleVoiceAudio(blob);
+                }
+            });
+            return voiceCtrl;
+        }
+
+        function scheduleVoiceRestart() {
+            if (voiceRestartTimer) window.clearTimeout(voiceRestartTimer);
+            voiceRestartTimer = window.setTimeout(() => {
+                voiceRestartTimer = null;
+                if (voiceHandsFree.value && !sending.value) startVoiceListening();
+            }, 450);
+        }
+
+        function startVoiceListening() {
+            if (sending.value) return;
+            const ctrl = ensureVoiceCtrl(voiceHandsFree.value);
+            if (!ctrl) {
+                notifyVoiceUnsupported();
+                voiceHandsFree.value = false;
+                return;
+            }
+            voiceBase = input.value || '';
+            listening.value = true;
+            ctrl.start();
+        }
+
+        function stopVoiceListening() {
+            if (voiceRestartTimer) {
+                window.clearTimeout(voiceRestartTimer);
+                voiceRestartTimer = null;
+            }
+            if (voiceCtrl) voiceCtrl.stop();
+            listening.value = false;
+        }
+
+        function stopVoiceAll() {
+            if (voiceRestartTimer) {
+                window.clearTimeout(voiceRestartTimer);
+                voiceRestartTimer = null;
+            }
+            voiceHandsFree.value = false;
+            listening.value = false;
+            if (voiceCtrl) voiceCtrl.abort();
+        }
+
+        function toggleVoice() {
+            if (sending.value) return;
+            if (!voiceSupported.value) {
+                notifyVoiceUnsupported();
+                return;
+            }
+            if (listening.value) {
+                voiceHandsFree.value = false;
+                stopVoiceListening();
+                return;
+            }
+            if (voiceHandsFree.value) {
+                stopVoiceAll();
+                return;
+            }
+            startVoiceListening();
+        }
+
+        function startHandsFree() {
+            if (sending.value) return;
+            if (!voiceSupported.value) {
+                notifyVoiceUnsupported();
+                return;
+            }
+            if (voiceHandsFree.value) return;
+            voiceHandsFree.value = true;
+            pushMessage({
+                type: 'notice',
+                tone: 'hint',
+                title: '🎧 免提对话已开启',
+                text: '说完会自动发送，收到回答后继续聆听；点击麦克风图标可退出。'
+            });
+            startVoiceListening();
+        }
+
+        // 切换语音引擎偏好：自动 → 在线 → 离线 → 自动
+        // 自动：优先 Web Speech，断网自动降级到 Vosk 离线，最后退化为录音
+        function cycleVoiceMode() {
+            const order = ['auto', 'online', 'offline'] as const;
+            voiceMode.value = order[(order.indexOf(voiceMode.value) + 1) % order.length];
+            const wasHandsFree = voiceHandsFree.value;
+            const wasListening = listening.value;
+            stopVoiceAll();
+            voiceStatus.value = '语音模式：' + voiceModeLabel.value;
+            if (wasHandsFree) {
+                voiceHandsFree.value = true;
+                startVoiceListening();
+            } else if (wasListening) {
+                startVoiceListening();
+            }
+        }
+
+        // 长按麦克风进入免提对话，单击做一次性语音转文字
+        function onMicDown() {
+            if (listening.value || sending.value) return;
+            micPressHandled = false;
+            if (micPressTimer) window.clearTimeout(micPressTimer);
+            micPressTimer = window.setTimeout(() => {
+                micPressTimer = null;
+                micPressHandled = true;
+                startHandsFree();
+            }, 550);
+        }
+
+        function onMicUp() {
+            if (micPressTimer) {
+                window.clearTimeout(micPressTimer);
+                micPressTimer = null;
+            }
+        }
+
+        function onMicClick() {
+            if (micPressHandled) {
+                micPressHandled = false;
+                return;
+            }
+            toggleVoice();
+        }
+
         // ---------- 后端健康检查 ----------
         async function checkBackend() {
             if (IS_FILE) {
@@ -515,6 +743,7 @@ export function useAssistant() {
                 loadBootstrap().finally(focusInput);
             } else {
                 stopSpeech();
+                stopVoiceAll();
                 roleMode.value = '';
             }
         }
@@ -877,6 +1106,7 @@ export function useAssistant() {
                     chatHistory = [...pendingHistory, { role: 'assistant', content: answerText }];
                 }
                 setStatus('active', '小幻语 · 在线');
+                track('chat');
             } catch (error) {
                 removeMessage(pendingNode);
                 if (botNode) removeMessage(botNode);
@@ -1115,6 +1345,9 @@ export function useAssistant() {
             ).length;
             quizError.value = '';
             quizSubmitted.value = true;
+            // 学习闭环：按得分率×10 记录（满分 10 = 全对，≥6 视为掌握）
+            const total = quiz.value.questions.length;
+            track('quiz', '', total ? Math.round((quizScore.value / total) * 10) : 0);
         }
 
         function onDocFile(event) {
@@ -1250,6 +1483,8 @@ export function useAssistant() {
         });
 
         onBeforeUnmount(() => {
+            stopSpeech();
+            stopVoiceAll();
             window.removeEventListener('toggle-chat-panel', handleToggleChatPanel);
             document.body.classList.remove('assistant-open');
         });
@@ -1257,6 +1492,11 @@ export function useAssistant() {
         watch(panelOpen, (open) => {
             window.__assistantPanelOpen = open;
             document.body.classList.toggle('assistant-open', open);
+        });
+
+        // 免提对话：回答结束后自动继续聆听
+        watch(sending, (value) => {
+            if (!value && voiceHandsFree.value && panelOpen.value) scheduleVoiceRestart();
         });
 
         // 供页面其他模块调用：打开面板并按需发送一条消息
@@ -1338,6 +1578,19 @@ export function useAssistant() {
             loadQuiz,
             selectOption,
             optionClass,
-            submitQuiz
+            submitQuiz,
+            voiceSupported,
+            listening,
+            voiceHandsFree,
+            voiceMode,
+            voiceStatus,
+            voiceModeLabel,
+            voiceTip,
+            toggleVoice,
+            startHandsFree,
+            cycleVoiceMode,
+            onMicDown,
+            onMicUp,
+            onMicClick
         };
 }

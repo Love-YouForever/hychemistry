@@ -166,6 +166,15 @@
     display: block;
 }
 
+/* 用户录制的语音备忘（在线/离线识别均不可用时的兜底） */
+.assistant-audio {
+    width: 220px;
+    max-width: 100%;
+    height: 36px;
+    border-radius: 999px;
+    outline: none;
+}
+
 /* 识别结果卡片 */
 .assistant-vision {
     align-self: flex-start;
@@ -330,6 +339,7 @@
 .assistant-tools {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 6px 14px 0;
 }
@@ -362,6 +372,19 @@
     font-size: 9.5px;
     color: #5f8499;
     line-height: 1.4;
+}
+
+/* 语音模式切换按钮（自动/在线/离线） */
+.assistant-mode-btn {
+    border-color: rgba(46, 230, 255, 0.45);
+    background: rgba(46, 230, 255, 0.12);
+    color: #7dd3fc;
+}
+
+.assistant-mode-btn:hover,
+.assistant-mode-btn:focus-visible {
+    background: rgba(46, 230, 255, 0.26);
+    color: #fff;
 }
 
 /* ---------- 文档问答弹窗 ---------- */
