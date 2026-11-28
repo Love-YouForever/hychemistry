@@ -101,8 +101,8 @@ function go(url: string): void {
 .nav-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.6rem 4rem;
-  width: min(420px, calc(100vw - 2rem));
+  gap: 1.6rem 6rem;
+  width: min(480px, calc(100vw - 2rem));
   box-sizing: border-box;
 }
 .nav-grid .btn {
