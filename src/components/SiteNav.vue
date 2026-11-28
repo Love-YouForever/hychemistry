@@ -102,7 +102,9 @@ function go(url: string): void {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.6rem 6rem;
-  width: min(480px, calc(100vw - 2rem));
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
   box-sizing: border-box;
 }
 .nav-grid .btn {

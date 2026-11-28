@@ -143,9 +143,11 @@
     /* ====== 主页6个功能按钮尺寸统一化 ====== */
     /* 按钮容器布局调整 */
     .btn-group {
+        width: 100% !important;
         gap: 1.5rem !important;
         flex-direction: column !important;
         align-items: center !important;
+        justify-content: center !important;
     }
     
     .btn-group-left,
