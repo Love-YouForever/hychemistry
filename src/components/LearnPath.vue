@@ -16,7 +16,7 @@
         <div class="lw-card">
           <div class="lw-row" style="justify-content: space-between">
             <div>已通关 <b style="color: var(--lw-accent)">{{ passed.length }}</b> / {{ totalElements }} 个元素</div>
-            <div class="lw-muted">通关条件：自测 5 题答对 ≥ 3 题</div>
+            <div class="lw-muted">通关条件：自测 10 题答对 ≥ 6 题</div>
           </div>
           <div class="lw-badge bar" style="filter: none; opacity: 1; height: 8px; margin-top: 10px">
             <i :style="{ width: progressPct + '%', background: 'var(--lw-accent)' }"></i>
@@ -84,9 +84,21 @@
       </div>
 
       <div class="lw-card">
-        <h3>✍️ 自测闯关（5 题，答对 ≥3 题通关）</h3>
+        <h3>✍️ 自测闯关（10 题，答对 ≥6 题通关）</h3>
         <div v-for="(q, qi) in detail.quiz" :key="qi" class="lw-quiz-q">
-          <div class="qt">{{ qi + 1 }}. {{ q.q }}</div>
+          <div class="qt">
+            {{ qi + 1 }}. {{ q.q }}
+            <span
+              v-if="q.level"
+              :style="{
+                marginLeft: '8px', padding: '1px 7px', borderRadius: '8px',
+                fontSize: '11px', fontWeight: 600, verticalAlign: 'middle',
+                background: q.level === '竞赛' ? 'rgba(255,138,76,.18)' : q.level === '高中' ? 'rgba(120,180,255,.16)' : q.level === '初中' ? 'rgba(120,220,160,.16)' : 'rgba(255,214,138,.16)',
+                color: q.level === '竞赛' ? '#ff9c63' : q.level === '高中' ? '#8fc4ff' : q.level === '初中' ? '#7fe0ac' : '#ffe4a8',
+                border: '1px solid currentColor'
+              }"
+            >{{ q.level }}</span>
+          </div>
           <button
             v-for="(opt, oi) in q.options"
             :key="oi"
@@ -176,7 +188,7 @@ async function submitQuiz() {
     if (answers[i] === q.answer) correct++
     else track('wrong', detail.value.symbol, 0, q.q)
   })
-  quizScore.value = correct * 2
+  quizScore.value = correct
   submitted.value = true
   await track('quiz', detail.value.symbol, quizScore.value)
   if (quizScore.value >= 6 && !passed.value.includes(detail.value.symbol)) {

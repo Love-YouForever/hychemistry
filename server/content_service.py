@@ -119,51 +119,162 @@ def _article(name_zh):
 
 
 def quiz_for(e):
+    """生成 10 道与该元素相关的自测题。
+
+    难度梯度：1-4 简单、5-6 初中、7-8 高中、9-10 竞赛。
+    """
     rng = random.Random(e["number"])
     others = [x for x in _elements() if x["symbol"] != e["symbol"]]
     zh = ZH.get(e["symbol"], e["name"])
 
-    def pick(field, correct, fmt=lambda v: v):
+    def build(q, correct, pool_vals, fmt=str, explain="", level="简单"):
+        def f(v):
+            return "" if v is None else fmt(v)
+
+        seen = {f(correct)}
         pool = []
-        seen = {fmt(correct)}
-        while len(pool) < 3:
-            cand = fmt(field(rng.choice(others)))
-            if cand not in seen and cand not in ("", None):
-                seen.add(cand)
-                pool.append(cand)
-        opts = pool + [fmt(correct)]
+        vals = [v for v in pool_vals if v is not None]
+        rng.shuffle(vals)
+        for v in vals:
+            s = f(v)
+            if not s or s in seen:
+                continue
+            seen.add(s)
+            pool.append(s)
+            if len(pool) >= 3:
+                break
+        # 数值型题目兜底：干扰项不足时按比例生成
+        if isinstance(correct, (int, float)) and len(pool) < 3:
+            i = 1
+            while len(pool) < 3 and i < 20:
+                for cand in (correct * (1 + 0.13 * i), correct * (1 - 0.09 * i)):
+                    s = f(cand)
+                    if s not in seen:
+                        seen.add(s)
+                        pool.append(s)
+                        break
+                i += 1
+        opts = pool + [f(correct)]
         rng.shuffle(opts)
-        return opts, opts.index(fmt(correct))
+        return {"q": q, "level": level, "options": opts,
+                "answer": opts.index(f(correct)), "explain": explain}
 
     questions = []
-    # Q1 symbol
-    opts, ans = pick(lambda x: x["symbol"], e["symbol"])
-    questions.append({"q": f"元素「{zh}」的元素符号是？", "options": opts, "answer": ans,
-                      "explain": f"{zh}的元素符号是 {e['symbol']}。"})
-    # Q2 atomic number
-    opts, ans = pick(lambda x: x["number"], e["number"], fmt=str)
-    questions.append({"q": f"「{zh}」的原子序数是多少？", "options": opts, "answer": ans,
-                      "explain": f"{zh}的原子序数为 {e['number']}，即核内质子数。"})
-    # Q3 period
-    opts, ans = pick(lambda x: x.get("period"), e.get("period"), fmt=lambda v: f"第 {v} 周期")
-    questions.append({"q": f"「{zh}」位于元素周期表的哪个周期？", "options": opts, "answer": ans,
-                      "explain": f"{zh}位于第 {e.get('period')} 周期。"})
-    # Q4 category
+
+    # 1 简单：元素符号
+    questions.append(build(
+        f"元素「{zh}」的元素符号是？", e["symbol"],
+        [x["symbol"] for x in others], fmt=str,
+        explain=f"{zh}的元素符号是 {e['symbol']}。"))
+
+    # 2 简单：原子序数
+    questions.append(build(
+        f"「{zh}」的原子序数是多少？", e["number"],
+        [x["number"] for x in others], fmt=lambda v: str(int(v)),
+        explain=f"{zh}的原子序数为 {e['number']}，即核内质子数。"))
+
+    # 3 简单：周期
+    questions.append(build(
+        f"「{zh}」位于元素周期表的哪个周期？", e.get("period"),
+        [x.get("period") for x in others], fmt=lambda v: f"第 {int(v)} 周期",
+        explain=f"{zh}位于第 {e.get('period')} 周期。"))
+
+    # 4 简单：类别
     cat = CATEGORY_ZH.get(e.get("category", ""), e.get("category", ""))
     cats = list(dict.fromkeys(CATEGORY_ZH.values()))
-    pool = [c for c in cats if c != cat]
-    rng.shuffle(pool)
-    opts = pool[:3] + [cat]
-    rng.shuffle(opts)
-    questions.append({"q": f"「{zh}」属于下列哪一类元素？", "options": opts, "answer": opts.index(cat),
-                      "explain": f"{zh}属于{cat}。"})
-    # Q5 phase
+    questions.append(build(
+        f"「{zh}」属于下列哪一类元素？", cat,
+        [c for c in cats if c != cat], fmt=str,
+        explain=f"{zh}属于{cat}。"))
+
+    # 5 初中：常温状态
     phase = PHASE_ZH.get(e.get("phase", ""), e.get("phase", ""))
-    pool = [p for p in ("固态", "液态", "气态") if p != phase]
-    opts = pool + [phase]
-    rng.shuffle(opts)
-    questions.append({"q": f"常温常压下，「{zh}」单质通常呈什么状态？", "options": opts, "answer": opts.index(phase),
-                      "explain": f"常温常压下 {zh} 通常呈{phase}。"})
+    questions.append(build(
+        f"常温常压下，「{zh}」单质通常呈什么状态？", phase,
+        [p for p in ("固态", "液态", "气态") if p != phase], fmt=str,
+        explain=f"常温常压下 {zh} 通常呈{phase}。", level="初中"))
+
+    # 6 初中：相对原子质量
+    mass = e.get("atomic_mass")
+    questions.append(build(
+        f"「{zh}」的相对原子质量约为多少？", mass,
+        [x.get("atomic_mass") for x in others], fmt=lambda v: str(round(float(v))),
+        explain=f"{zh}的相对原子质量约为 {round(float(mass))}。", level="初中"))
+
+    # 7 高中：最外层电子数
+    shells = e.get("shells") or []
+    outer = shells[-1] if shells else e.get("group")
+    if outer:
+        questions.append(build(
+            f"「{zh}」原子的最外层电子数是多少？", outer,
+            [1, 2, 3, 4, 5, 6, 7, 8], fmt=lambda v: str(int(v)),
+            explain=f"{zh}的核外电子排布为 {e.get('electron_configuration', '')}，最外层有 {outer} 个电子。",
+            level="高中"))
+    else:
+        block = e.get("block") or "s"
+        questions.append(build(
+            f"「{zh}」在周期表中属于哪个区？", block,
+            ["s", "p", "d", "f"], fmt=str,
+            explain=f"{zh}属于 {block} 区元素。", level="高中"))
+
+    # 8 高中：电负性（缺数据时改为分区）
+    en = e.get("electronegativity_pauling")
+    if en is not None:
+        questions.append(build(
+            f"「{zh}」的鲍林电负性约为多少？", en,
+            [x.get("electronegativity_pauling") for x in others],
+            fmt=lambda v: f"{round(float(v), 2)}",
+            explain=f"{zh}的鲍林电负性约为 {round(float(en), 2)}。", level="高中"))
+    else:
+        group = e.get("group")
+        if group:
+            questions.append(build(
+                f"「{zh}」位于元素周期表的第几族？", group,
+                [x.get("group") for x in others], fmt=lambda v: f"第 {int(v)} 族",
+                explain=f"{zh}位于第 {group} 族。", level="高中"))
+        else:
+            block = e.get("block") or "s"
+            questions.append(build(
+                f"「{zh}」在周期表中属于哪个区？", block,
+                ["s", "p", "d", "f"], fmt=str,
+                explain=f"{zh}属于 {block} 区元素。", level="高中"))
+
+    # 9 竞赛：电子排布式
+    cfg = e.get("electron_configuration_semantic") or e.get("electron_configuration") or ""
+    questions.append(build(
+        f"「{zh}」的简化电子排布式是？", cfg,
+        [x.get("electron_configuration_semantic") or x.get("electron_configuration") for x in others],
+        fmt=str,
+        explain=f"{zh}的简化电子排布式为 {cfg}。", level="竞赛"))
+
+    # 10 竞赛：第一电离能
+    ies = e.get("ionization_energies") or []
+    if ies:
+        ie = ies[0]
+        questions.append(build(
+            f"「{zh}」的第一电离能约为多少 kJ/mol？", ie,
+            [(x.get("ionization_energies") or [None])[0] for x in others],
+            fmt=lambda v: str(round(float(v))),
+            explain=f"{zh}的第一电离能约为 {round(float(ie))} kJ/mol。", level="竞赛"))
+    else:
+        fallbacks = [
+            ("density", "密度约为多少 g/cm³", lambda v: f"{round(float(v), 2)}"),
+            ("melt", "熔点约为多少 K", lambda v: str(round(float(v)))),
+            ("boil", "沸点约为多少 K", lambda v: str(round(float(v)))),
+        ]
+        hit = next(((f, label, fn) for f, label, fn in fallbacks if e.get(f) is not None), None)
+        if hit:
+            field, label, fn = hit
+            questions.append(build(
+                f"「{zh}」的{label}？", e[field],
+                [x.get(field) for x in others], fmt=fn,
+                explain=f"{zh}的{label.replace('约为多少 ', '约为 ')}。", level="竞赛"))
+        else:
+            questions.append(build(
+                f"「{zh}」的原子序数是多少？", e["number"],
+                [x["number"] for x in others], fmt=lambda v: str(int(v)),
+                explain=f"{zh}的原子序数为 {e['number']}。", level="竞赛"))
+
     return questions
 
 
