@@ -52,7 +52,7 @@
         class="auth-login"
         id="loginBtn"
         @click.prevent="go('./pages/profile.html')"
-        >👤 登录 / 注册</a
+        >登录 / 注册</a
       >
       <button
         v-else
