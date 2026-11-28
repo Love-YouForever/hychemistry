@@ -101,17 +101,19 @@ function go(url: string): void {
 .nav-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.4rem 1.8rem;
-  width: min(680px, 100%);
+  gap: 1.8rem 2.4rem;
+  width: min(760px, calc(100vw - 2rem));
+  box-sizing: border-box;
 }
 .nav-grid .btn {
   width: 100%;
   min-width: 0;
-  padding: 1rem 1rem;
+  padding: 1.1rem 1.6rem;
   justify-content: center;
   text-align: center;
   white-space: nowrap;
   box-sizing: border-box;
+  letter-spacing: 0.06em;
 }
 @media (max-width: 480px) {
   .nav-grid {
