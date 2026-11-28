@@ -139,22 +139,25 @@ function go(url: string): void {
 .auth-login {
   display: inline-flex;
   align-items: center;
-  padding: 9px 18px;
-  border-radius: 999px;
-  color: #eaf6ff;
-  font-size: 14px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  color: #ffe4a8;
+  font-size: 13.5px;
   font-weight: 600;
+  letter-spacing: 0.1em;
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;
-  background: linear-gradient(145deg, #0e4b6b, #1a6e8f, #0f5a78);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  background: rgba(10, 24, 32, 0.38);
+  border: 1px solid rgba(255, 214, 138, 0.5);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
   transition: all 0.25s ease;
 }
 .auth-login:hover {
-  border-color: rgba(255, 220, 150, 0.6);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+  color: #fff3cf;
+  border-color: rgba(255, 214, 138, 0.9);
+  background: rgba(255, 214, 138, 0.14);
   transform: translateY(-1px);
 }
 
