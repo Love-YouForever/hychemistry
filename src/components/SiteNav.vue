@@ -101,6 +101,7 @@ function go(url: string): void {
 .nav-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: center;
   gap: 1.6rem 6rem;
   width: 100%;
   max-width: 480px;
@@ -109,6 +110,8 @@ function go(url: string): void {
 }
 .nav-grid .btn {
   width: 100%;
+  max-width: 320px;
+  justify-self: center;
   min-width: 0;
   padding: 1.05rem 1.2rem;
   justify-content: center;
