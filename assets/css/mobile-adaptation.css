@@ -361,9 +361,11 @@
 
 /* ====== 主页特定元素的移动端适配 ====== */
 @media (max-width: 768px) {
-    /* 主内容区域 */
+    /* 主内容区域：顶部对齐，避免内容超出视口时标题与按钮被裁到视口外 */
     .content {
-        padding: 1.5rem;
+        justify-content: flex-start;
+        min-height: 100svh;
+        padding: 5.5rem 1.2rem 2.5rem;
     }
     
     /* 主标题 */
@@ -412,7 +414,7 @@
 @media (max-width: 480px) {
     /* 主内容区域 */
     .content {
-        padding: 1rem;
+        padding: 4.5rem 1rem 2rem;
     }
     
     /* 主标题 */
@@ -445,7 +447,7 @@
 @media (max-width: 360px) {
     /* 主内容区域 */
     .content {
-        padding: 0.8rem;
+        padding: 4rem 0.8rem 1.5rem;
     }
     
     /* 描述文本 */
@@ -472,24 +474,41 @@
         padding: 0.5rem 0.3rem;
     }
     
+    /* 只保留中间与左右各一张，隐藏最外侧两张，避免 5 张卡片溢出屏幕互相重叠 */
+    .gallery-section .spirit-card.edge-card {
+        display: none;
+    }
+    
     .gallery-section .spirit-card {
-        width: 100px;
+        width: 104px;
     }
     
     .gallery-section .circle-frame {
-        width: 90px;
-        height: 90px;
+        width: 92px;
+        height: 92px;
     }
     
     .gallery-section .character-info {
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         padding: 0.2rem 0.1rem;
     }
     
+    /* 两侧卡片只留头像与姓名，隐藏长文本，防止文字互相压叠 */
+    .gallery-section .spirit-card:not(.center-card) .text-box,
+    .gallery-section .spirit-card:not(.center-card) .spirit-chat-btn {
+        display: none;
+    }
+    
     .gallery-section .text-box {
-        font-size: 0.65rem;
+        font-size: 0.72rem;
         padding: 0.4rem 0.3rem;
         min-height: 2.5rem;
+    }
+    
+    .gallery-section .spirit-chat-btn {
+        font-size: 0.72rem;
+        padding: 4px 8px;
+        white-space: nowrap;
     }
     
     .gallery-section .spirit-card.center-card {

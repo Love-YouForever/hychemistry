@@ -88,6 +88,7 @@
             display: flex; /*启用 Flexbox 布局，便于内部元素灵活排列*/
             flex-direction: column;
             justify-content: center;
+            justify-content: safe center; /*内容超高时改为顶部对齐，避免标题/按钮被裁到视口外无法滚动回来*/
             align-items: center;
             text-align: center;
             padding: 2rem;
@@ -102,9 +103,13 @@
             background: linear-gradient(135deg, #fff, #ffd89b, #c7e9fb);
             background-clip: text;
             -webkit-background-clip: text;
-            color: transparent;
+            color: #fff6dc; /*不支持文字渐变的内核（部分 App 内置浏览器）回退为浅金色，避免整行不可见*/
             animation: fadeInUp 0.8s ease-out;
             text-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+
+        @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+            .title { color: transparent; }
         }
 
         /*副标题“✨ 无人之地 · 灵音启程 ✨”*/
@@ -117,7 +122,7 @@
             padding: 0.5rem 1.8rem;
             border-radius: 40px;
             display: inline-block;
-            animation: fadeInUp 0.8s ease-out 0.2s both;
+            animation: fadeInUp 0.8s ease-out 0.2s forwards;
         }
 
         /*描述文本*/
@@ -129,7 +134,7 @@
             backdrop-filter: blur(4px);
             padding: 1rem 2rem;
             border-radius: 24px;
-            animation: fadeInUp 0.8s ease-out 0.4s both;
+            animation: fadeInUp 0.8s ease-out 0.4s forwards;
         }
 
         /* 按钮容器布局 */
@@ -139,7 +144,7 @@
             align-items: flex-start;  /* 改为顶部对齐，实现左右对齐 */
             gap: 5rem;
             flex-wrap: wrap;
-            animation: fadeInUp 0.8s ease-out 0.6s both;
+            animation: fadeInUp 0.8s ease-out 0.6s forwards;
         }
 
         .btn-group-left {
