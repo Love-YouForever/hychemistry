@@ -319,6 +319,31 @@ def synthesize_speech():
     )
 
 
+#语音识别接口（ASR）：请求体为 16kHz 单声道 16bit PCM（application/octet-stream）或 WAV，
+#供微信等不支持 Web Speech 的浏览器把录音上传到服务器识别，返回 {"ok": true, "text": "..."}
+@app.post("/speech/recognize")
+def recognize_speech():
+    from asr_service import recognize_audio
+
+    data = request.get_data() or b""
+    if not data:
+        return jsonify({"ok": False, "error": "empty audio"}), 400
+    if len(data) > 8 * 1024 * 1024:   # 16kHz PCM 约 4 分钟，足够单次提问
+        return jsonify({"ok": False, "error": "audio too large"}), 413
+
+    try:
+        sample_rate = int(request.args.get("sample_rate", "16000"))
+    except ValueError:
+        sample_rate = 16000
+
+    try:
+        text = recognize_audio(data, sample_rate)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 502
+
+    return jsonify({"ok": True, "text": text})
+
+
 # ---------- 账号 / 学习进度 / 成就 / 排行榜 / 结构化内容（学习闭环） ----------
 def _token():
     auth = request.headers.get("Authorization", "")

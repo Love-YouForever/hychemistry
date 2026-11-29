@@ -44,7 +44,7 @@ def proxy_backend(path, timeout=30):
             url=upstream_url,
             headers=_forward_headers(),
             data=request.get_data() if request.method != "GET" else None, #data 仅在非 GET 请求时携带原始请求体
-            params=request.args if request.method == "GET" else None, #params 仅在 GET 请求时携带查询字符串
+            params=request.args, #查询字符串原样透传（如 /speech/recognize?sample_rate=16000）
             timeout=timeout, #超时时间，视觉识别等慢接口可单独放宽
             verify=BACKEND_VERIFY_SSL,
         )
@@ -152,6 +152,11 @@ def proxy_stream(upstream_path):
 @app.post("/speech/synthesize")
 def proxy_speech_synthesize():
     return proxy_backend("/speech/synthesize")
+
+
+@app.post("/speech/recognize")
+def proxy_speech_recognize():
+    return proxy_backend("/speech/recognize", timeout=90)
 
 
 

@@ -12,9 +12,11 @@
  *   ctrl.start() / ctrl.stop() / ctrl.abort() / ctrl.isActive()
  *
  * 回退策略：mode 只决定“先试谁”，失败后自动降级，保证功能不中断：
- *   auto    : Web Speech → Vosk 离线 → MediaRecorder 录音
- *   online  : Web Speech → Vosk 离线 → MediaRecorder 录音
- *   offline : Vosk 离线   → Web Speech → MediaRecorder 录音
+ *   auto    : Web Speech → 服务器识别 → Vosk 离线 → MediaRecorder 录音
+ *   online  : Web Speech → 服务器识别 → Vosk 离线 → MediaRecorder 录音
+ *   offline : Vosk 离线   → Web Speech → 服务器识别 → MediaRecorder 录音
+ * 其中“服务器识别”把录音上传到 /speech/recognize，由 DashScope Paraformer 识别，
+ * 用于微信内置浏览器等不支持 Web Speech 的环境。
  * 仅对“可恢复”的错误降级（如在线的 network / service-not-allowed）；
  * 权限拒绝（not-allowed）等不可恢复错误直接上报，不做无效降级。
  */
@@ -92,6 +94,129 @@
         };
     }
 
+    // ---------- 引擎 2：服务器识别（微信等不支持 Web Speech 的环境） ----------
+    // 采集麦克风 PCM → 重采样为 16kHz → 上传 /speech/recognize → 返回文字。
+    // 免提（continuous）模式下带简易静音检测：说完静音约 1.2 秒自动结束并识别。
+    function createServerASR(options) {
+        var stream = null, ctx = null, processor = null, sourceNode = null;
+        var chunks = [], active = false, busy = false, aborted = false;
+        var lastVoiceAt = 0, heardVoice = false, startedAt = 0;
+
+        function cleanup() {
+            try { if (processor) processor.disconnect(); } catch (e) { /* ignore */ }
+            try { if (sourceNode) sourceNode.disconnect(); } catch (e) { /* ignore */ }
+            try { if (ctx) ctx.close(); } catch (e) { /* ignore */ }
+            try { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* ignore */ }
+            stream = null; ctx = null; processor = null; sourceNode = null;
+        }
+
+        // Float32 多段缓冲 → 16kHz Int16 PCM（线性抽取重采样）
+        function toPCM(buffers, inputRate) {
+            var total = 0, i;
+            for (i = 0; i < buffers.length; i += 1) total += buffers[i].length;
+            var merged = new Float32Array(total), offset = 0;
+            for (i = 0; i < buffers.length; i += 1) {
+                merged.set(buffers[i], offset);
+                offset += buffers[i].length;
+            }
+            var ratio = inputRate / 16000;
+            var outLen = Math.floor(total / ratio);
+            var out = new Int16Array(outLen);
+            for (i = 0; i < outLen; i += 1) {
+                var s = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+                out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+            }
+            return new Uint8Array(out.buffer);
+        }
+
+        function finishError(message, code) {
+            if (options.onError) options.onError(message, code);
+            if (options.onEnd) options.onEnd(true);
+        }
+
+        function upload(buffers, inputRate) {
+            var pcm = toPCM(buffers, inputRate);
+            if (!pcm.length) { finishError('没有听到声音，请靠近麦克风再说一次。', 'no-speech'); return; }
+            if (options.onStatus) options.onStatus('正在识别…', -1);
+            fetch('/speech/recognize?sample_rate=16000', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream' },
+                body: pcm
+            }).then(function (r) { return r.json(); }).then(function (res) {
+                busy = false;
+                if (aborted) return;
+                if (res && res.ok && res.text) {
+                    if (options.onResult) options.onResult(res.text);
+                    if (options.onEnd) options.onEnd(false);
+                } else {
+                    finishError((res && res.error) ? ('语音识别失败：' + res.error) : '没有识别到内容，请再说一次。', 'server-asr');
+                }
+            }).catch(function (err) {
+                busy = false;
+                if (aborted) return;
+                finishError('语音识别服务不可用：' + errMsg(err), 'server-asr');
+            });
+        }
+
+        // 停止采集；send=true 时把已录音频上传识别
+        function finish(send) {
+            if (!active) return;
+            active = false;
+            var buffers = chunks; chunks = [];
+            var rate = ctx ? ctx.sampleRate : 48000;
+            cleanup();
+            if (send) { busy = true; upload(buffers, rate); }
+        }
+
+        return {
+            kind: 'server',
+            supported: true,
+            start: function () {
+                if (active || busy) return;
+                aborted = false; chunks = []; heardVoice = false;
+                startedAt = Date.now(); lastVoiceAt = Date.now();
+                if (options.onStatus) options.onStatus('准备录音…', -1);
+                navigator.mediaDevices.getUserMedia({
+                    video: false,
+                    audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 }
+                }).then(function (s) {
+                    if (aborted) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+                    stream = s;
+                    var AC = window.AudioContext || window.webkitAudioContext;
+                    ctx = new AC();
+                    if (ctx.state === 'suspended' && ctx.resume) { try { ctx.resume(); } catch (e) { /* ignore */ } }
+                    sourceNode = ctx.createMediaStreamSource(s);
+                    processor = ctx.createScriptProcessor(4096, 1, 1);
+                    processor.onaudioprocess = function (e) {
+                        if (!active) return;
+                        var data = e.inputBuffer.getChannelData(0);
+                        chunks.push(new Float32Array(data));
+                        // 简易能量检测：免提模式下，说过话之后持续静音约 1.2 秒自动结束
+                        var sum = 0, count = 0;
+                        for (var i = 0; i < data.length; i += 32) { sum += data[i] * data[i]; count += 1; }
+                        var rms = Math.sqrt(sum / Math.max(1, count));
+                        if (rms > 0.012) { lastVoiceAt = Date.now(); heardVoice = true; }
+                        if (options.continuous && heardVoice &&
+                            Date.now() - lastVoiceAt > 1200 && Date.now() - startedAt > 1500) {
+                            finish(true);
+                        }
+                    };
+                    sourceNode.connect(processor);
+                    processor.connect(ctx.destination);   // 输出缓冲不写数据，保持静音，不会回放麦克风
+                    active = true;
+                    if (options.onStatus) options.onStatus('', 0);
+                    if (options.onStart) options.onStart();
+                }).catch(function (err) {
+                    active = false;
+                    finishError('无法访问麦克风：' + errMsg(err), 'mic-denied');
+                });
+            },
+            stop: function () { finish(true); },
+            abort: function () { aborted = true; active = false; chunks = []; cleanup(); },
+            isActive: function () { return active; }
+        };
+    }
+
     // ---------- 引擎 3：MediaRecorder 录音备忘（最后兜底） ----------
     function createRecorder(options) {
         var rec = null, stream = null, chunks = [], active = false;
@@ -140,6 +265,11 @@
 
     function engineAvailable(kind) {
         if (kind === 'web') return !!SR;
+        if (kind === 'server') {
+            return window.location.protocol !== 'file:' &&
+                !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+                    (window.AudioContext || window.webkitAudioContext));
+        }
         if (kind === 'offline') return !!(window.SpeechOffline && window.SpeechOffline.supported);
         if (kind === 'recorder') return !!(navigator.mediaDevices && window.MediaRecorder);
         return false;
@@ -160,10 +290,12 @@
             if (mode === 'offline') {
                 if (engineAvailable('offline')) list.push('offline');
                 if (engineAvailable('web')) list.push('web');
-            } else {
-                if (engineAvailable('web')) list.push('web');
-                if (engineAvailable('offline')) list.push('offline');
+            } else if (engineAvailable('web')) {
+                list.push('web');
             }
+            // 服务器识别优先于离线 Vosk：无需下载模型，微信内也能用
+            if (engineAvailable('server')) list.push('server');
+            if (mode !== 'offline' && engineAvailable('offline')) list.push('offline');
             if (engineAvailable('recorder')) list.push('recorder');
             return list;
         }
@@ -198,6 +330,7 @@
 
         function makeEngine(kind) {
             if (kind === 'web') return createWebSpeech(wrapOptions(kind));
+            if (kind === 'server') return createServerASR(wrapOptions(kind));
             if (kind === 'offline') {
                 var eng = window.SpeechOffline.create(wrapOptions(kind));
                 eng.kind = 'offline';
@@ -216,12 +349,17 @@
         }
 
         function handleEngineError(kind, message, code) {
-            if (stoppedByUser) return;
+            // server 引擎的“停止”表示“录音结束、开始识别”，此阶段的错误仍需上报
+            if (stoppedByUser && kind !== 'server') return;
             if (!current || current.kind !== kind) return;
 
             // 判定是否值得降级：仅可恢复错误才降级；权限类错误降级无意义
             var shouldFallback = false;
-            if (kind === 'web' && /^(network|service-not-allowed|unsupported)$/.test(code)) {
+            if (stoppedByUser) {
+                shouldFallback = false;   // 用户已主动停止，不再自动开启新引擎录音
+            } else if (kind === 'web' && /^(network|service-not-allowed|unsupported)$/.test(code)) {
+                shouldFallback = true;
+            } else if (kind === 'server' && code === 'server-asr') {
                 shouldFallback = true;
             } else if (kind === 'offline') {
                 shouldFallback = true;
@@ -284,10 +422,14 @@
 
     var offlineSupported = !!(window.SpeechOffline && window.SpeechOffline.supported);
     var recorderSupported = !!(navigator.mediaDevices && window.MediaRecorder);
+    var serverSupported = window.location.protocol !== 'file:' &&
+        !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+            (window.AudioContext || window.webkitAudioContext));
 
     window.SpeechInput = {
-        supported: !!(SR || offlineSupported || recorderSupported),
+        supported: !!(SR || serverSupported || offlineSupported || recorderSupported),
         webSupported: !!SR,
+        serverSupported: serverSupported,
         offlineSupported: offlineSupported,
         recorderSupported: recorderSupported,
         create: create

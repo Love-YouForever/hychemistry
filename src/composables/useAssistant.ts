@@ -564,8 +564,8 @@ export function useAssistant() {
                         if (voiceHandsFree.value) scheduleVoiceRestart();
                         return;
                     }
-                    // 免提模式：识别结束即自动发送，回答完继续听
-                    if (voiceHandsFree.value && !sending.value) {
+                    // 识别成功即自动发送（单击与免提一致），避免“说完话小幻语没反应”
+                    if (!sending.value) {
                         sendMessage(text);
                     } else {
                         focusInput();
